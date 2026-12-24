@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>County Map: USA-CA counties worked</title>
+<meta name="description" content="Load an ADIF log and see which of the 3,077 USA-CA counties you have worked.">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="panel">
+  <header>
+    <h1>County Map</h1>
+    <p class="sub">USA-CA counties worked, from your ADIF log</p>
+  </header>
+
+  <section id="load">
+    <label class="file" id="drop">
+      <input type="file" id="file" multiple accept=".adi,.adif,.txt">
+      <b id="fileBtn">Open ADIF log</b>
+      <span id="fileMsg">or drop .adi files anywhere. Your log stays on this computer.</span>
+    </label>
+    <p id="error" role="alert" hidden></p>
+  </section>
+
+  <section id="score" hidden>
+    <p class="big"><strong id="nWorked">0</strong> <span>of 3,077 counties worked</span></p>
+    <div class="bar"><i id="barConf"></i><i id="barWork"></i></div>
+    <p class="keys"><span><i class="k conf"></i><b id="nConf">0</b> confirmed</span><span><i class="k work"></i><b id="nUnconf">0</b> not confirmed</span><span><i class="k need"></i><b id="nNeed">0</b> needed</span></p>
+    <div class="filters">
+      <label>Band<select id="fBand"></select></label>
+      <label>Mode<select id="fMode"><option value="">All</option><option>CW</option><option>Phone</option><option>Digital</option></select></label>
+      <label id="satWrap" hidden>Satellite<select id="fSat"><option value="no">Leave out</option><option value="only">Only</option><option value="yes">Include</option></select></label>
+    </div>
+  </section>
+
+  <nav role="tablist">
+    <button role="tab" id="t-states" data-tab="states" aria-selected="true">States</button>
+    <button role="tab" id="t-route" data-tab="route" aria-selected="false">Route</button>
+    <button role="tab" id="t-check" data-tab="check" aria-selected="false">To check <span id="checkN"></span></button>
+  </nav>
+
+  <section id="states" role="tabpanel" aria-labelledby="t-states"></section>
+
+  <section id="route" role="tabpanel" aria-labelledby="t-route" hidden>
+    <p class="hint">Add stops by name, or click the map while this tab is open.</p>
+    <form id="stopForm"><input id="stopQ" placeholder="City, address or park" aria-label="Stop" autocomplete="off"><button>Add stop</button></form>
+    <ol id="stops"></ol>
+    <div class="row"><button id="go" class="primary" disabled>Find counties</button><button id="clear" hidden>Clear route</button></div>
+    <p id="routeMsg" role="status"></p>
+    <ol id="routeList"></ol>
+    <p class="hint">Stops are sent to OpenStreetMap's place search and the public OSRM route server. Your log is not.</p>
+  </section>
+
+  <section id="check" role="tabpanel" aria-labelledby="t-check" hidden></section>
+
+  <footer>
+    <label><input type="checkbox" id="streets" checked> Show streets</label>
+    <span>County lines: US Census Bureau, 2017</span>
+  </footer>
+</aside>
+<main id="map" aria-label="Map of counties"></main>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
