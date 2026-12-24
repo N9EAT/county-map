@@ -76,7 +76,7 @@ textarea:focus-visible{outline:2px solid var(--conf);outline-offset:1px}
 .trip li{display:flex;gap:8px;align-items:baseline;padding:4px}
 .trip .c{border-top:1px solid var(--line)}
 .trip .c span{flex:1}
-.trip .mi{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.trip .c .mi{flex:none;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .trip .needed{font-weight:650}
 .trip .ln{padding:0 4px 3px 23px}
 .trip .ln button{border:0;padding:1px 0;font-size:13px;color:var(--muted);text-align:left;text-decoration:underline;text-underline-offset:2px}
