@@ -234,7 +234,7 @@ function showView() {
 }
 function renderLists() {
   $("lists").hidden = !lists.length;
-  $("lists").innerHTML = lists.map((l, i) => `<div class="list"><label><input type="checkbox" data-i="${i}" ${l.on ? "checked" : ""}> <b>${esc(l.award)}</b><small>${l.ids.length ? plural(l.ids.length, "county", "counties") : "no counties in file"}${l.date ? ", " + esc(l.date) : ""}</small></label>` +
+  $("lists").innerHTML = lists.map((l, i) => `<div class="list"><label><input type="checkbox" data-i="${i}" ${l.on ? "checked" : ""}> <b>${esc(l.award)}</b><small>${l.ids.length ? num(l.ids.length) : "none"}${l.date ? " as of " + esc(l.date) : ""}</small></label>` +
     `<select data-i="${i}" aria-label="Use ${esc(l.award)} for"><option value="work" ${l.kind === "work" ? "selected" : ""}>To work</option><option value="xmit" ${l.kind === "xmit" ? "selected" : ""}>To transmit</option></select><button data-i="${i}" aria-label="Remove ${esc(l.award)}">&times;</button></div>`).join("");
 }
 function listsChanged() { readLists(); renderLists(); showView(); map.closePopup(); renderStates(); renderCheck(); planner.refresh(); restyle(); }
