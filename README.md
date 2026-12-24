@@ -14,7 +14,7 @@ The log is read in your browser and is never uploaded.
 
 ## Alaska boundary
 
-`data/alaska-jd.geojson` holds the four districts, drawn by N9EAT. To use another boundary, replace that file with GeoJSON in longitude/latitude (WGS 84). Each feature needs a property that names its district, such as `First Judicial District`.
+`data/alaska-jd.geojson` holds the four districts, drawn by N9EAT, with all of the Bethel Census Area in the Fourth District. To use another boundary, replace that file with GeoJSON in longitude/latitude (WGS 84). Each feature needs a property that names its district, such as `First Judicial District`.
 
 ## Services and data
 
