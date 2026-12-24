@@ -66,19 +66,41 @@ const TOTAL = feats.filter(f => !f.ic).length;
 
 /* ---------- Colours ---------- */
 let col;
-const readColours = () => { const s = getComputedStyle(document.documentElement); col = {}; for (const k of ["conf", "work", "route", "muted", "ink"]) col[k] = s.getPropertyValue("--" + k).trim(); };
+const readColours = () => { const s = getComputedStyle(document.documentElement); col = {}; for (const k of ["conf", "work", "route", "muted", "ink", "nw", "nx", "nb"]) col[k] = s.getPropertyValue("--" + k).trim(); };
 readColours();
 
 let qsos = [], loaded = false, worked = new Map(), cities = new Map(), planner = null, tab = "states", openState = "";
 const layerOf = new Map(), CLOSE = 10;
+
+/* ---------- Needed-counties lists ---------- */
+// lists: [{call, award, date, kind: "work" | "xmit", ids, bad, on}]
+let lists = [], view = "log";
+const LISTS = "county-map-lists", byId = new Map(feats.map(f => [f.id, f]));
+try { lists = (JSON.parse(localStorage.getItem(LISTS)) || []).map(l => ({ ...l, ids: l.ids.filter(i => byId.has(i)) })); } catch (e) { lists = []; }
+if (lists.length) view = "need";
+let workIds = null, xmitIds = null; // null means no list of that kind is switched on
+function readLists() {
+  const of = kind => { const a = lists.filter(l => l.on && l.kind === kind); return a.length && (kind === "work" || a.some(l => l.ids.length)) ? new Set(a.flatMap(l => l.ids)) : null; };
+  workIds = of("work"); xmitIds = of("xmit");
+}
+readLists();
+const saveLists = () => { try { localStorage.setItem(LISTS, JSON.stringify(lists)); } catch (e) { /* private window */ } };
+// What is still needed in a county. A work list wins over the log, because it is the award's own record.
+function needOf(f) {
+  if (f.ic) return { work: false, xmit: false };
+  return { work: workIds ? workIds.has(f.id) : loaded && !worked.has(f.id), xmit: !!xmitIds && xmitIds.has(f.id) };
+}
+const listNeed = f => ({ work: !!workIds && workIds.has(f.id), xmit: !!xmitIds && xmitIds.has(f.id) });
+const needKey = n => n.work && n.xmit ? "nb" : n.work ? "nw" : n.xmit ? "nx" : "";
 function styleOf(f) {
   const w = worked.get(f.id), close = map.getZoom() >= CLOSE, mark = planner && planner.mark(f);
   const s = { color: col.muted, weight: close ? 1.6 : 0.6, opacity: close ? 0.95 : 0.7, fillColor: col.muted, fillOpacity: 0.03, dashArray: null };
   if (f.ic) { s.fillOpacity = cities.has(f.id) ? 0.45 : 0.15; s.dashArray = "2 2"; }
+  else if (view === "need") { const k = needKey(listNeed(f)); if (k) { s.fillColor = col[k]; s.fillOpacity = close ? 0.3 : 0.55; } }
   else if (w) { s.fillColor = w.conf ? col.conf : col.work; s.fillOpacity = close ? 0.3 : 0.55; }
   if (mark) {
     s.color = mark; s.weight = 2.5; s.opacity = 1; s.dashArray = null;
-    if (!w && !f.ic) { s.fillColor = mark; s.fillOpacity = 0.14; }
+    if (s.fillOpacity < 0.05) { s.fillColor = mark; s.fillOpacity = 0.14; }
   }
   return s;
 }
@@ -134,8 +156,15 @@ function popup(f) {
   const w = f.ic ? cities.get(f.id) : worked.get(f.id);
   let h = "<b>" + esc(label(f)) + "</b><br>";
   if (f.ic) h += "Independent city. CQ lets it count once for: " + esc(C.CITY_COUNTIES[f.s + "|" + f.n] || "a bordering county");
-  else if (!loaded) return h + "Open a log to see its status";
-  else h += w ? (w.conf ? "Confirmed" : "Worked, not confirmed") : "Needed";
+  else {
+    if (!loaded && !lists.length) return h + "Open a log or a needed-counties file to see its status";
+    for (const [kind, text] of [["work", "Need to work"], ["xmit", "Need to transmit from"]]) {
+      const a = lists.filter(l => l.on && l.kind === kind && l.ids.includes(f.id)).map(l => l.award);
+      if (a.length) h += text + ": " + esc(a.join(", ")) + "<br>";
+    }
+    if (lists.some(l => l.on) && !needKey(listNeed(f))) h += "Not on the lists switched on<br>";
+    if (loaded) h += "In your log: " + (w ? (w.conf ? "confirmed" : "worked, not confirmed") : "not worked");
+  }
   if (w) {
     h += "<ul>" + w.q.slice(0, 8).map(r => "<li>" + esc([r.CALL || "?", date(r.QSO_DATE), r.BAND || "", r.SUBMODE || r.MODE || ""].filter(Boolean).join("  ")) + "</li>").join("") + "</ul>";
     if (w.q.length > 8) h += "and " + num(w.q.length - 8) + " more";
@@ -148,27 +177,67 @@ async function openFiles(files) {
   files = [...files]; if (!files.length) return;
   showError("");
   $("fileMsg").textContent = "Reading…";
-  let recs = [];
+  const recs = [], logs = [], unread = [], added = [];
   try {
-    for (const file of files)
-      for (const r of C.parseAdif(new TextDecoder("windows-1252").decode(await file.arrayBuffer()))) recs.push(r);
-  } catch (e) { showError("Could not read that file: " + e.message); $("fileMsg").textContent = ""; return; }
-  if (!recs.length) {
-    showError("No contacts found in " + files.map(f => f.name).join(", ") + ". Export your log as ADIF (.adi) and try again.");
-    $("fileMsg").textContent = loaded ? "Still showing your earlier log." : "Your log stays on this computer.";
-    return;
+    for (const file of files) {
+      const buf = await file.arrayBuffer(), b = new Uint8Array(buf);
+      const text = new TextDecoder(b[0] === 0xFF && b[1] === 0xFE ? "utf-16le" : "windows-1252").decode(buf);
+      const list = /<(?:eor|eoh|call:\d+)/i.test(text) ? null : C.parseNeeded(text, file.name, match);
+      if (list) { added.push(list); continue; }
+      const r = C.parseAdif(text);
+      if (r.length) { logs.push(file); for (const x of r) recs.push(x); } else unread.push(file.name);
+    }
+  } catch (e) { showError("Could not read that file: " + e.message); $("fileMsg").textContent = logName; return; }
+  const problems = [];
+  if (unread.length) problems.push("Nothing readable in " + unread.join(", ") + ". Use an ADIF log (.adi) or a RoadRunner needed-counties file (.txt).");
+  for (const l of added) {
+    if (!l.ids.length) problems.push("The " + l.award + " file has no counties in it.");
+    const old = lists.findIndex(x => x.award === l.award && x.call === l.call);
+    l.on = true;
+    if (old >= 0) { l.kind = lists[old].kind; l.on = lists[old].on; lists[old] = l; } else lists.push(l);
   }
+  showError(problems.join(" "));
+  $("fileMsg").textContent = logName;
+  if (added.length) { view = "need"; saveLists(); listsChanged(); }
+  if (!recs.length) return;
+  if (!added.length) view = "log";
+  files = logs;
   qsos = recs.map(r => ({ r, c: C.recCounties(r), band: (r.BAND || "").toLowerCase(), mode: C.modeGroup(r), sat: C.isSat(r), conf: C.isConf(r) }));
   loaded = true;
-  $("fileBtn").textContent = "Open a different log";
-  $("fileMsg").textContent = files.map(f => f.name).join(", ") + ": " + plural(recs.length, "contact", "contacts");
+  $("fileBtn").textContent = "Open another log or list";
+  $("fileMsg").textContent = logName = files.map(f => f.name).join(", ") + ": " + plural(recs.length, "contact", "contacts");
   const bands = [...new Set(qsos.map(q => q.band).filter(Boolean))].sort((a, b) => metres(b) - metres(a));
   $("fBand").innerHTML = '<option value="">All</option>' + bands.map(b => "<option>" + esc(b) + "</option>").join("");
   $("fMode").value = ""; $("fSat").value = "no";
   $("satWrap").hidden = !qsos.some(q => q.sat);
-  $("score").hidden = false;
   tally();
 }
+let logName = $("fileMsg").textContent;
+
+function showView() {
+  if (view === "need" && !lists.length) view = "log";
+  if (view === "log" && !loaded && lists.length) view = "need";
+  $("view").value = view;
+  $("viewWrap").hidden = !(loaded && lists.length);
+  $("score").hidden = view !== "log" || !loaded;
+  $("needScore").hidden = view !== "need";
+  let w = 0, x = 0, both = 0;
+  for (const f of feats) if (!f.ic) { const n = listNeed(f); if (n.work) w++; if (n.xmit) x++; if (n.work && n.xmit) both++; }
+  $("lNeed").textContent = num(w + x - both); $("lWork").textContent = num(w); $("lXmit").textContent = num(x); $("lBoth").textContent = num(both);
+}
+function renderLists() {
+  $("lists").hidden = !lists.length;
+  $("lists").innerHTML = lists.map((l, i) => `<div class="list"><label><input type="checkbox" data-i="${i}" ${l.on ? "checked" : ""}> <b>${esc(l.award)}</b><small>${l.ids.length ? plural(l.ids.length, "county", "counties") : "no counties in file"}${l.date ? ", " + esc(l.date) : ""}</small></label>` +
+    `<select data-i="${i}" aria-label="Use ${esc(l.award)} for"><option value="work" ${l.kind === "work" ? "selected" : ""}>To work</option><option value="xmit" ${l.kind === "xmit" ? "selected" : ""}>To transmit</option></select><button data-i="${i}" aria-label="Remove ${esc(l.award)}">&times;</button></div>`).join("");
+}
+function listsChanged() { readLists(); renderLists(); showView(); map.closePopup(); renderStates(); renderCheck(); planner.refresh(); restyle(); }
+$("lists").onchange = e => {
+  const l = lists[e.target.dataset.i]; if (!l) return;
+  if (e.target.type === "checkbox") l.on = e.target.checked; else l.kind = e.target.value;
+  view = "need"; saveLists(); listsChanged();
+};
+$("lists").onclick = e => { const b = e.target.closest("button"); if (!b) return; lists.splice(+b.dataset.i, 1); saveLists(); listsChanged(); };
+$("view").onchange = e => { view = e.target.value; showView(); renderStates(); restyle(); };
 const metres = b => { const n = parseFloat(b) || 0; return /mm$/.test(b) ? n / 1000 : /cm$/.test(b) ? n / 100 : n; };
 
 let bad = new Map(), noCounty = 0;
@@ -177,9 +246,11 @@ function tally() {
   const band = $("fBand").value, mode = $("fMode").value, sat = $("fSat").value;
   for (const q of qsos) {
     if (band && q.band !== band || mode && q.mode !== mode || sat === "no" && q.sat || sat === "only" && !q.sat) continue;
-    if (!q.c.length && [6, 110, 291].includes(Number(q.r.DXCC))) noCounty++;
+    const us = C.isUSCall(q.r.CALL);
+    if (us && !q.c.length && [6, 110, 291].includes(Number(q.r.DXCC))) noCounty++;
     for (const [s, name] of q.c) {
       const f = s ? match(s, name) : null;
+      if (!us && (!f || f.ic)) continue; // only US call signs go to the "To check" tab
       if (!f) { const k = (s || "?") + ", " + name; (bad.get(k) || bad.set(k, []).get(k)).push(q.r.CALL || "?"); continue; }
       const m = f.ic ? cities : worked;
       const w = m.get(f.id) || m.set(f.id, { f, q: [], conf: false }).get(f.id);
@@ -192,7 +263,7 @@ function tally() {
   $("barConf").style.width = 100 * conf / TOTAL + "%"; $("barWork").style.width = 100 * (worked.size - conf) / TOTAL + "%";
   $("checkN").textContent = bad.size + cities.size || "";
   map.closePopup();
-  renderStates(); renderCheck(); planner.refresh(); restyle();
+  showView(); renderStates(); renderCheck(); planner.refresh(); restyle();
 }
 for (const id of ["fBand", "fMode", "fSat"]) $(id).onchange = tally;
 $("file").onchange = e => { openFiles(e.target.files).then(() => { e.target.value = ""; }); };
@@ -203,7 +274,19 @@ addEventListener("drop", e => { e.preventDefault(); document.body.classList.remo
 /* ---------- States tab ---------- */
 function renderStates() {
   $("states").innerHTML = Object.keys(byState).sort((a, b) => C.STATES[a].localeCompare(C.STATES[b])).map(s => {
-    const all = byState[s], w = all.filter(f => worked.has(f.id)), c = w.filter(f => worked.get(f.id).conf).length;
+    const all = byState[s];
+    if (view === "need") {
+      const by = { nw: [], nb: [], nx: [] };
+      for (const f of all) { const k = needKey(listNeed(f)); if (k) by[k].push(f); }
+      const n = by.nw.length + by.nb.length + by.nx.length, bar = k => `<i class="${k}" style="width:${100 * by[k].length / all.length}%"></i>`;
+      let h = `<button class="st" data-s="${s}" aria-expanded="${s === openState}"><span>${C.STATES[s]}</span><span class="bar">${bar("nw")}${bar("nb")}${bar("nx")}</span><span>${n} of ${all.length}</span></button>`;
+      if (s === openState) {
+        const names = kind => all.filter(f => listNeed(f)[kind]).map(f => esc(f.n)).join(", ");
+        h += '<p class="needlist">' + (n ? [["work", "To work"], ["xmit", "To transmit from"]].filter(([k]) => names(k)).map(([k, t]) => "<b>" + t + ":</b> " + names(k)).join("<br>") : "Nothing needed") + "</p>";
+      }
+      return h;
+    }
+    const w = all.filter(f => worked.has(f.id)), c = w.filter(f => worked.get(f.id).conf).length;
     let h = `<button class="st" data-s="${s}" aria-expanded="${s === openState}"><span>${C.STATES[s]}</span><span class="bar"><i class="c" style="width:${100 * c / all.length}%"></i><i class="w" style="width:${100 * (w.length - c) / all.length}%"></i></span><span>${w.length} / ${all.length}</span></button>`;
     if (s === openState) {
       const need = all.filter(f => !worked.has(f.id));
@@ -228,21 +311,22 @@ $("states").onclick = e => {
 /* ---------- To check tab ---------- */
 function renderCheck() {
   const box = $("check");
-  if (!loaded) { box.innerHTML = '<p class="hint">Open a log first. Entries that could not be placed on the map will be listed here.</p>'; return; }
+  const badLists = lists.filter(l => l.bad.length).map(l => `<h2>${esc(l.award)} list</h2><p class="hint">These names in the file were not recognized: ${esc(l.bad.join("; "))}</p>`).join("");
+  if (!loaded) { box.innerHTML = badLists || '<p class="hint">Open a log first. Entries that could not be placed on the map will be listed here.</p>'; return; }
   const calls = a => { const u = [...new Set(a)]; return esc(u.slice(0, 5).join(", ")) + (u.length > 5 ? " and " + (u.length - 5) + " more" : ""); };
-  let h = "";
+  let h = badLists;
   if (bad.size) h += "<h2>County not recognized</h2><p class=\"hint\">Fix these in your log. They are not counted.</p><table>" +
     [...bad].sort().map(([k, v]) => `<tr><td>${esc(k)}</td><td>${calls(v)}</td></tr>`).join("") + "</table>";
   if (cities.size) h += "<h2>Independent cities</h2><p class=\"hint\">Not counted above. CQ lets each city count once, for one listed county. Bold counties are ones you still need.</p><table>" +
     [...cities.values()].sort((a, b) => a.f.n.localeCompare(b.f.n)).map(w => {
       const list = (C.CITY_COUNTIES[w.f.s + "|" + w.f.n] || "").split(", ").filter(Boolean).map(t => {
         const m = / (MD)$/.exec(t), f = match(m ? m[1] : w.f.s, t.replace(/ MD$/, ""));
-        return f && !f.ic && !worked.has(f.id) ? "<b>" + esc(t) + "</b>" : esc(t);
+        return f && needOf(f).work ? "<b>" + esc(t) + "</b>" : esc(t);
       }).join(", ");
       return `<tr><td>${esc(label(w.f))}<br><small>${calls(w.q.map(r => r.CALL || "?"))}</small></td><td>${list}</td></tr>`;
     }).join("") + "</table>";
   if (noCounty) h += `<h2>No county logged</h2><p class="hint">${plural(noCounty, "US contact has", "US contacts have")} no county in the log, so ${noCounty === 1 ? "it is" : "they are"} not counted.</p>`;
-  box.innerHTML = h || '<p class="hint">Nothing to check. Every county in this log was recognized.</p>';
+  box.innerHTML = h || '<p class="hint">Nothing to check. Every county logged for a US call sign was recognized.</p>';
 }
 
 /* ---------- Tabs ---------- */
@@ -257,8 +341,8 @@ document.querySelector("nav").onclick = e => {
 /* ---------- Trip planner (planner.js) ---------- */
 planner = window.Planner({
   map, feats, match, label, esc, num, plural, needDetail, restyle,
-  isWorked: f => worked.get(f.id), isLoaded: () => loaded, tabOpen: () => tab === "route"
+  isWorked: f => worked.get(f.id), needOf, needKey, hasNeeds: () => ({ work: loaded || !!workIds, xmit: !!xmitIds }), tabOpen: () => tab === "route"
 });
 
-renderStates(); renderCheck(); restyle();
+renderLists(); showView(); renderStates(); renderCheck(); restyle();
 })();

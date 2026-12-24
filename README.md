@@ -12,6 +12,14 @@ The log is read in your browser and is never uploaded.
 - Alaska boroughs and census areas are credited to the four judicial districts.
 - Independent cities in Virginia, Carson City and DC are listed under "To check", because you choose which bordering county to credit.
 
+## Needed-counties files
+
+Open RoadRunner's `Needed Counties for CALL - ... Award DATE.txt` files, one or several at once. Any award works, because the name comes from the file's first line. Lists with "Xmitted" in the name are for counties to transmit from and all others are for counties to work. You can switch that for each list.
+
+- Opening a newer file for the same award replaces the old one. Lists are saved in your browser on that device.
+- The map, States tab and routes combine every list that is ticked. A ticked work list decides what you need to work. Without one, your log does.
+- The "To check" tab only looks at US call signs.
+
 ## Alaska boundary
 
 `data/alaska-jd.geojson` holds the four districts, drawn by N9EAT, with all of the Bethel Census Area in the Fourth District. To use another boundary, replace that file with GeoJSON in longitude/latitude (WGS 84). Each feature needs a property that names its district, such as `First Judicial District`.

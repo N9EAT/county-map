@@ -4,24 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>County Map: USA-CA counties worked</title>
-<meta name="description" content="Load an ADIF log and see which of the 3,077 USA-CA counties you have worked.">
+<meta name="description" content="Load an ADIF log or a RoadRunner needed-counties file and see which of the 3,077 USA-CA counties you have worked.">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <aside id="panel">
   <header>
     <h1>County Map</h1>
-    <p class="sub">USA-CA counties worked, from your ADIF log</p>
+    <p class="sub">USA-CA counties worked, to work and to transmit from</p>
   </header>
 
   <section id="load">
     <label class="file" id="drop">
       <input type="file" id="file" multiple accept=".adi,.adif,.txt">
-      <b id="fileBtn">Open ADIF log</b>
-      <span id="fileMsg">or drop .adi files anywhere. Your log stays on this computer.</span>
+      <b id="fileBtn">Open log or needed-counties files</b>
+      <span id="fileMsg">ADIF logs (.adi) and RoadRunner lists (.txt). You can also drop them anywhere. They stay on this computer.</span>
     </label>
     <p id="error" role="alert" hidden></p>
+  </section>
+
+  <section id="lists" hidden></section>
+
+  <section id="viewWrap" hidden><label class="inline">Map shows <select id="view"><option value="log">My log</option><option value="need">Needed lists</option></select></label></section>
+
+  <section id="needScore" hidden>
+    <p class="big"><strong id="lNeed">0</strong> <span>counties needed</span></p>
+    <p class="keys"><span><i class="k nw"></i><b id="lWork">0</b> to work</span><span><i class="k nx"></i><b id="lXmit">0</b> to transmit from</span><span><i class="k nb"></i><b id="lBoth">0</b> both</span></p>
   </section>
 
   <section id="score" hidden>
@@ -66,8 +75,8 @@
 <main id="map" aria-label="Map of counties"></main>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
-<script src="core.js?v=3"></script>
-<script src="planner.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="core.js?v=4"></script>
+<script src="planner.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

@@ -246,8 +246,8 @@ function inside(f) {
 const time = h => { const t = Math.round(h * 60); return (t >= 60 ? Math.floor(t / 60) + " h " : "") + t % 60 + " min"; };
 function summary(d) {
   if (d.route) {
-    const ids = [...new Set(d.route.visits.map(v => v.f).concat(d.route.onLine))].filter(f => !f.ic), need = ids.filter(f => !ctx.isWorked(f)).length;
-    return num(Math.round(d.route.miles)) + " miles, " + time(d.route.hours) + ", " + plural(ids.length, "county", "counties") + (ctx.isLoaded() ? ", " + need + " needed" : "");
+    const ids = [...new Set(d.route.visits.map(v => v.f).concat(d.route.onLine))].filter(f => !f.ic), has = ctx.hasNeeds(), n = k => ids.filter(f => ctx.needOf(f)[k]).length;
+    return num(Math.round(d.route.miles)) + " miles, " + time(d.route.hours) + ", " + plural(ids.length, "county", "counties") + (has.work ? ", " + n("work") + " to work" : "") + (has.xmit ? ", " + n("xmit") + " to transmit" : "");
   }
   const n = d.items.filter(i => i.county).length;
   return isEmpty(d) ? "Nothing added yet" : (n ? plural(n, "county", "counties") : plural(pointsOf(d).length, "point", "points")) + ", not plotted";
@@ -265,9 +265,10 @@ function trip(d) {
   if (mid.length) h += `<p class="warn">The route only touches the line of ${esc(mid.map(label).join(", "))}. Add a stop inside to go further in.</p>`;
   if (r.rough) h += '<p class="warn">Full-detail county lines did not all load, so crossings may be off by a few hundred feet.</p>';
   h += '<ol class="trip">' + r.visits.map((v, i) => {
-    const w = ctx.isWorked(v.f), need = ctx.isLoaded() && !w && !v.f.ic;
+    const w = ctx.isWorked(v.f), n = ctx.needOf(v.f), key = ctx.needKey(n), need = !!key;
+    const tag = v.f.ic ? " (independent city)" : n.work && n.xmit ? " (work and transmit)" : n.work ? " (to work)" : n.xmit ? " (to transmit)" : "";
     return (i ? `<li class="ln"><button data-act="zoom" data-i="${i}">Line at mile ${num(Math.round(v.from))}${v.road ? ", " + esc(v.road) : ""}</button></li>` : "") +
-      `<li class="c"><i class="k ${w ? (w.conf ? "conf" : "work") : ""}"></i><span class="${need ? "needed" : ""}">${esc(label(v.f))}${need ? " (needed)" : v.f.ic ? " (independent city)" : ""}</span><span class="mi">${v.mi < 1 ? "under 1" : num(Math.round(v.mi))} mi</span></li>`;
+      `<li class="c"><i class="k ${key || (w ? (w.conf ? "conf" : "work") : "")}"></i><span class="${need ? "needed" : ""}">${esc(label(v.f))}${tag}</span><span class="mi">${v.mi < 1 ? "under 1" : num(Math.round(v.mi))} mi</span></li>`;
   }).join("") + "</ol>";
   return h;
 }

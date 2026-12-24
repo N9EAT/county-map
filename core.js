@@ -327,6 +327,52 @@ function parsePlan(text, match) {
   return days;
 }
 
-const api = { parseAdif, STATES, JD_NAME, norm, alaskaDistrict, CITY_COUNTIES, makeMatcher, recCounties, modeGroup, isSat, isConf, wrapWest, polysOf, bboxOf, inPolys, miles, hits, at, near, visits, borderRuns, sharedBorder, roadsAtLine, nearestOn, bestPath, clip, shortlist, parsePlan };
+/* ---------- RoadRunner "Needed Counties" files ---------- */
+// Any award works. Returns null when the text is not such a file.
+function parseNeeded(text, fileName, match) {
+  text = text.replace(/^\uFEFF|^\u00EF\u00BB\u00BF/, "");
+  const file = String(fileName || "").replace(/\.[a-z]+$/i, "").replace(/_/g, " ");
+  const h = /Needed Counties for (\S+) for the (.+?)(?: Award)?\s*-\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(text);
+  const n = /Needed Counties for (\S+)\s*-\s*(.+?)(?: Award)?\s+(\d{4}-\d\d-\d\d)/i.exec(file);
+  const pad = x => x.padStart(2, "0");
+  const out = { call: "", award: "", date: "", ids: [], bad: [] };
+  if (h) Object.assign(out, { call: h[1], award: h[2], date: h[5] + "-" + pad(h[3]) + "-" + pad(h[4]) });
+  else if (n) Object.assign(out, { call: n[1], award: n[2], date: n[3] });
+  const blocks = []; let cur = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const m = /^\s*([A-Za-z][A-Za-z. ]*?)\s*:\s*(.*)$/.exec(raw);
+    const st = m && (STATES[m[1].toUpperCase()] ? m[1].toUpperCase() : Object.keys(STATES).find(k => STATES[k].toUpperCase() === m[1].toUpperCase()));
+    if (st) { cur = { st, text: m[2] }; blocks.push(cur); }
+    else if (!raw.trim()) cur = null;
+    else if (cur) cur.text += " " + raw.trim();
+  }
+  if (!h && !n && !blocks.length) return null;
+  const ids = new Set();
+  for (const b of blocks) for (const name of b.text.split(",").map(x => x.trim()).filter(Boolean)) {
+    const f = match(b.st, name);
+    if (f && !f.ic) ids.add(f.id); else out.bad.push(name + ", " + b.st);
+  }
+  out.ids = [...ids];
+  out.award = out.award.trim() || file || "Needed counties";
+  out.kind = /xmit|transmit/i.test(out.award) ? "xmit" : "work";
+  return out;
+}
+
+/* ---------- US call signs ---------- */
+// W9/MM9SQL and MM9SQL/W9 are in the US. NJ7H/VE3 and anything /MM or /AM are not.
+function isUSCall(call) {
+  const us = /^(?:[KNW]|A[A-L])[A-Z]?\d/, parts = String(call || "").toUpperCase().trim().split("/").filter(Boolean);
+  if (!parts.length || parts.includes("MM") || parts.includes("AM")) return false;
+  const base = parts.reduce((a, b) => b.length > a.length ? b : a);
+  for (const [i, p] of parts.entries()) {
+    // After the call, one letter means portable, mobile and so on. In front of it, it is a country.
+    if (p === base || /^(?:\d+|QRP|QRPP|AE|AG|KT)$/.test(p) || i > 0 && /^[A-JL-MO-VX-Z]$/.test(p)) continue;
+    if (/^(?:[KNW][A-Z]?|A[A-L])\d*$/.test(p)) return true;
+    if (/^(?:[A-Z]{1,2}\d*|\d[A-Z]\d*)$/.test(p)) return false;
+  }
+  return us.test(base);
+}
+
+const api = { parseAdif, parseNeeded, isUSCall, STATES, JD_NAME, norm, alaskaDistrict, CITY_COUNTIES, makeMatcher, recCounties, modeGroup, isSat, isConf, wrapWest, polysOf, bboxOf, inPolys, miles, hits, at, near, visits, borderRuns, sharedBorder, roadsAtLine, nearestOn, bestPath, clip, shortlist, parsePlan };
 if (typeof module !== "undefined") module.exports = api; else root.Core = api;
 })(typeof self !== "undefined" ? self : this);
