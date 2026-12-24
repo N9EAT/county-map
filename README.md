@@ -19,6 +19,7 @@ Open RoadRunner's `Needed Counties for CALL - ... Award DATE.txt` files, one or 
 - You can select the whole folder's files at once. The newest copy of each award is kept, and only USA - CA and transmit lists start ticked.
 - Opening another file for the same award replaces the one shown. Lists are saved in your browser on that device.
 - The map, States tab and routes combine every list that is ticked. A ticked work list decides what you need to work. Without one, your log does.
+- Red counties are needed and green ones are already worked. Click a color box to change its color. Your choice is saved in your browser.
 - The "To check" tab only looks at US call signs.
 
 ## Alaska boundary

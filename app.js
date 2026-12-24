@@ -67,7 +67,20 @@ const TOTAL = feats.filter(f => !f.ic).length;
 /* ---------- Colours ---------- */
 let col;
 const readColours = () => { const s = getComputedStyle(document.documentElement); col = {}; for (const k of ["conf", "work", "route", "muted", "ink", "nw", "nx", "nb"]) col[k] = s.getPropertyValue("--" + k).trim(); };
-readColours();
+// Colours picked by the user, saved on this device. They apply in light and dark.
+const COLOURS = "county-map-colours";
+let picked = {};
+try { picked = JSON.parse(localStorage.getItem(COLOURS)) || {}; } catch (e) { picked = {}; }
+function applyColours() {
+  for (const k of ["conf", "work", "nw", "nx", "nb"]) {
+    if (/^#[0-9a-f]{6}$/i.test(picked[k] || "")) document.documentElement.style.setProperty("--" + k, picked[k]);
+    else document.documentElement.style.removeProperty("--" + k);
+  }
+  readColours();
+  for (const i of document.querySelectorAll(".sw")) i.value = col[i.dataset.k];
+  $("resetColors").hidden = !Object.keys(picked).length;
+}
+applyColours();
 
 let qsos = [], loaded = false, worked = new Map(), cities = new Map(), planner = null, tab = "states", openState = "";
 const layerOf = new Map(), CLOSE = 10;
@@ -96,8 +109,8 @@ function styleOf(f) {
   const w = worked.get(f.id), close = map.getZoom() >= CLOSE, mark = planner && planner.mark(f);
   const s = { color: col.muted, weight: close ? 1.6 : 0.6, opacity: close ? 0.95 : 0.7, fillColor: col.muted, fillOpacity: 0.03, dashArray: null };
   if (f.ic) { s.fillOpacity = cities.has(f.id) ? 0.45 : 0.15; s.dashArray = "2 2"; }
-  else if (view === "need") { const k = needKey(listNeed(f)); if (k) { s.fillColor = col[k]; s.fillOpacity = close ? 0.3 : 0.55; } }
-  else if (w) { s.fillColor = w.conf ? col.conf : col.work; s.fillOpacity = close ? 0.3 : 0.55; }
+  else if (view === "need") { const k = needKey(listNeed(f)); if (k || workIds) { s.fillColor = k ? col[k] : col.conf; s.fillOpacity = close ? 0.3 : 0.55; } }
+  else if (loaded) { s.fillColor = w ? (w.conf ? col.conf : col.work) : col.nw; s.fillOpacity = close ? 0.3 : 0.55; }
   if (mark) {
     s.color = mark; s.weight = 2.5; s.opacity = 1; s.dashArray = null;
     if (s.fillOpacity < 0.05) { s.fillColor = mark; s.fillOpacity = 0.14; }
@@ -114,7 +127,7 @@ for (const f of feats) {
 const stateLayer = L.geoJSON(C_mesh(states), { interactive: false, style: () => ({ color: col.ink, weight: 1.3, opacity: 0.6 }) }).addTo(map);
 function C_mesh(m) { return { type: "MultiLineString", coordinates: m.coordinates.map(l => l.map(([x, y]) => [x > 0 ? x - 360 : x, y])) }; }
 const restyle = () => { for (const f of feats) layerOf.get(f.id).setStyle(styleOf(f)); for (const f of feats) if (planner && planner.mark(f)) layerOf.get(f.id).bringToFront(); };
-matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { readColours(); restyle(); stateLayer.resetStyle(); });
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { applyColours(); restyle(); stateLayer.resetStyle(); });
 
 /* ---------- Full-detail county lines, fetched from the Census Bureau when needed ---------- */
 const TIGER = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/82/query";
@@ -162,7 +175,7 @@ function popup(f) {
       const a = lists.filter(l => l.on && l.kind === kind && l.ids.includes(f.id)).map(l => l.award);
       if (a.length) h += text + ": " + esc(a.join(", ")) + "<br>";
     }
-    if (lists.some(l => l.on) && !needKey(listNeed(f))) h += "Not on the lists switched on<br>";
+    if (lists.some(l => l.on) && !needKey(listNeed(f))) h += workIds ? "Already worked, by your lists<br>" : "Not on the lists switched on<br>";
     if (loaded) h += "In your log: " + (w ? (w.conf ? "confirmed" : "worked, not confirmed") : "not worked");
   }
   if (w) {
@@ -231,6 +244,7 @@ function showView() {
   let w = 0, x = 0, both = 0;
   for (const f of feats) if (!f.ic) { const n = listNeed(f); if (n.work) w++; if (n.xmit) x++; if (n.work && n.xmit) both++; }
   $("lNeed").textContent = num(w + x - both); $("lWork").textContent = num(w); $("lXmit").textContent = num(x); $("lBoth").textContent = num(both);
+  $("lDone").textContent = num(TOTAL - w); $("doneKey").hidden = !workIds;
 }
 function renderLists() {
   $("lists").hidden = !lists.length;
@@ -272,6 +286,14 @@ function tally() {
   map.closePopup();
   showView(); renderStates(); renderCheck(); planner.refresh(); restyle();
 }
+let paint = 0;
+document.addEventListener("input", e => {
+  if (!e.target.matches(".sw")) return;
+  picked[e.target.dataset.k] = e.target.value;
+  applyColours(); cancelAnimationFrame(paint); paint = requestAnimationFrame(restyle);
+  try { localStorage.setItem(COLOURS, JSON.stringify(picked)); } catch (err) { /* private window */ }
+});
+$("resetColors").onclick = () => { picked = {}; try { localStorage.removeItem(COLOURS); } catch (e) { /* private window */ } applyColours(); restyle(); };
 for (const id of ["fBand", "fMode", "fSat"]) $(id).onchange = tally;
 $("file").onchange = e => { openFiles(e.target.files).then(() => { e.target.value = ""; }); };
 addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("drag"); });
@@ -286,7 +308,7 @@ function renderStates() {
       const by = { nw: [], nb: [], nx: [] };
       for (const f of all) { const k = needKey(listNeed(f)); if (k) by[k].push(f); }
       const n = by.nw.length + by.nb.length + by.nx.length, bar = k => `<i class="${k}" style="width:${100 * by[k].length / all.length}%"></i>`;
-      let h = `<button class="st" data-s="${s}" aria-expanded="${s === openState}"><span>${C.STATES[s]}</span><span class="bar">${bar("nw")}${bar("nb")}${bar("nx")}</span><span>${n} of ${all.length}</span></button>`;
+      let h = `<button class="st" data-s="${s}" aria-expanded="${s === openState}"><span>${C.STATES[s]}</span><span class="bar">${bar("nw")}${bar("nb")}${bar("nx")}${workIds ? '<i class="c rest"></i>' : ""}</span><span>${n} of ${all.length}</span></button>`;
       if (s === openState) {
         const names = kind => all.filter(f => listNeed(f)[kind]).map(f => esc(f.n)).join(", ");
         h += '<p class="needlist">' + (n ? [["work", "To work"], ["xmit", "To transmit from"]].filter(([k]) => names(k)).map(([k, t]) => "<b>" + t + ":</b> " + names(k)).join("<br>") : "Nothing needed") + "</p>";
@@ -294,7 +316,7 @@ function renderStates() {
       return h;
     }
     const w = all.filter(f => worked.has(f.id)), c = w.filter(f => worked.get(f.id).conf).length;
-    let h = `<button class="st" data-s="${s}" aria-expanded="${s === openState}"><span>${C.STATES[s]}</span><span class="bar"><i class="c" style="width:${100 * c / all.length}%"></i><i class="w" style="width:${100 * (w.length - c) / all.length}%"></i></span><span>${w.length} / ${all.length}</span></button>`;
+    let h = `<button class="st" data-s="${s}" aria-expanded="${s === openState}"><span>${C.STATES[s]}</span><span class="bar"><i class="c" style="width:${100 * c / all.length}%"></i><i class="w" style="width:${100 * (w.length - c) / all.length}%"></i>${loaded ? '<i class="nw rest"></i>' : ""}</span><span>${w.length} / ${all.length}</span></button>`;
     if (s === openState) {
       const need = all.filter(f => !worked.has(f.id));
       h += '<p class="needlist">' + (need.length ? (loaded ? "Needed: " : "") + need.map(f => esc(f.n)).join(", ") : "All worked") + "</p>";
@@ -348,7 +370,7 @@ document.querySelector("nav").onclick = e => {
 /* ---------- Trip planner (planner.js) ---------- */
 planner = window.Planner({
   map, feats, match, label, esc, num, plural, needDetail, restyle,
-  isWorked: f => worked.get(f.id), needOf, needKey, hasNeeds: () => ({ work: loaded || !!workIds, xmit: !!xmitIds }), tabOpen: () => tab === "route"
+  isWorked: f => worked.get(f.id), needOf, needKey, listDone: f => !!workIds && !workIds.has(f.id), hasNeeds: () => ({ work: loaded || !!workIds, xmit: !!xmitIds }), tabOpen: () => tab === "route"
 });
 
 renderLists(); showView(); renderStates(); renderCheck(); restyle();

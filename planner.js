@@ -2,7 +2,7 @@
 window.Planner = function (ctx) {
 "use strict";
 const C = window.Core, $ = id => document.getElementById(id), { map, feats, match, label, esc, num, plural } = ctx;
-const COLORS = ["#b3126b", "#0a7f6f", "#7b3fc9", "#b8471f", "#4d5a68"];
+const COLORS = ["#1d4fb8", "#0e7490", "#b45309", "#9d174d", "#4d5a68"];
 const ROADS = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/";
 const byId = new Map(feats.map(f => [f.id, f]));
 let days = [], active = 0, busy = false, seq = 1;
@@ -268,7 +268,7 @@ function trip(d) {
     const w = ctx.isWorked(v.f), n = ctx.needOf(v.f), key = ctx.needKey(n), need = !!key;
     const tag = v.f.ic ? " (independent city)" : n.work && n.xmit ? " (work and transmit)" : n.work ? " (to work)" : n.xmit ? " (to transmit)" : "";
     return (i ? `<li class="ln"><button data-act="zoom" data-i="${i}">Line at mile ${num(Math.round(v.from))}${v.road ? ", " + esc(v.road) : ""}</button></li>` : "") +
-      `<li class="c"><i class="k ${key || (w ? (w.conf ? "conf" : "work") : "")}"></i><span class="${need ? "needed" : ""}">${esc(label(v.f))}${tag}</span><span class="mi">${v.mi < 1 ? "under 1" : num(Math.round(v.mi))} mi</span></li>`;
+      `<li class="c"><i class="k ${key || (w ? (w.conf ? "conf" : "work") : ctx.listDone(v.f) && !v.f.ic ? "conf" : "")}"></i><span class="${need ? "needed" : ""}">${esc(label(v.f))}${tag}</span><span class="mi">${v.mi < 1 ? "under 1" : num(Math.round(v.mi))} mi</span></li>`;
   }).join("") + "</ol>";
   return h;
 }

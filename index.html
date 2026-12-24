@@ -6,7 +6,7 @@
 <title>County Map: USA-CA counties worked</title>
 <meta name="description" content="Load an ADIF log or a RoadRunner needed-counties file and see which of the 3,077 USA-CA counties you have worked.">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <aside id="panel">
@@ -30,13 +30,13 @@
 
   <section id="needScore" hidden>
     <p class="big"><strong id="lNeed">0</strong> <span>counties needed</span></p>
-    <p class="keys"><span><i class="k nw"></i><b id="lWork">0</b> to work</span><span><i class="k nx"></i><b id="lXmit">0</b> to transmit from</span><span><i class="k nb"></i><b id="lBoth">0</b> both</span></p>
+    <p class="keys"><span><input type="color" class="sw" data-k="nw" title="Change color" aria-label="Color for counties to work"><b id="lWork">0</b> to work</span><span><input type="color" class="sw" data-k="nx" title="Change color" aria-label="Color for counties to transmit from"><b id="lXmit">0</b> to transmit from</span><span><input type="color" class="sw" data-k="nb" title="Change color" aria-label="Color for counties needed for both"><b id="lBoth">0</b> both</span><span id="doneKey"><input type="color" class="sw" data-k="conf" title="Change color" aria-label="Color for counties already worked"><b id="lDone">0</b> already worked</span></p>
   </section>
 
   <section id="score" hidden>
     <p class="big"><strong id="nWorked">0</strong> <span>of 3,077 counties worked</span></p>
-    <div class="bar"><i id="barConf"></i><i id="barWork"></i></div>
-    <p class="keys"><span><i class="k conf"></i><b id="nConf">0</b> confirmed</span><span><i class="k work"></i><b id="nUnconf">0</b> not confirmed</span><span><i class="k need"></i><b id="nNeed">0</b> needed</span></p>
+    <div class="bar"><i id="barConf"></i><i id="barWork"></i><i class="nw rest"></i></div>
+    <p class="keys"><span><input type="color" class="sw" data-k="conf" title="Change color" aria-label="Color for confirmed counties"><b id="nConf">0</b> confirmed</span><span><input type="color" class="sw" data-k="work" title="Change color" aria-label="Color for counties worked but not confirmed"><b id="nUnconf">0</b> not confirmed</span><span><input type="color" class="sw" data-k="nw" title="Change color" aria-label="Color for needed counties"><b id="nNeed">0</b> needed</span></p>
     <div class="filters">
       <label>Band<select id="fBand"></select></label>
       <label>Mode<select id="fMode"><option value="">All</option><option>CW</option><option>Phone</option><option>Digital</option></select></label>
@@ -69,14 +69,15 @@
 
   <footer>
     <label><input type="checkbox" id="streets" checked> Show streets</label>
+    <button id="resetColors" hidden>Reset colors</button>
     <span>County lines: US Census Bureau</span>
   </footer>
 </aside>
 <main id="map" aria-label="Map of counties"></main>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
-<script src="core.js?v=6"></script>
-<script src="planner.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="core.js?v=7"></script>
+<script src="planner.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
