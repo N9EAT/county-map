@@ -6,7 +6,7 @@
 <title>County Map: USA-CA counties worked</title>
 <meta name="description" content="Load an ADIF log and see which of the 3,077 USA-CA counties you have worked.">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <aside id="panel">
@@ -44,26 +44,30 @@
   <section id="states" role="tabpanel" aria-labelledby="t-states"></section>
 
   <section id="route" role="tabpanel" aria-labelledby="t-route" hidden>
-    <p class="hint">Add stops by name, or click the map while this tab is open.</p>
-    <form id="stopForm"><input id="stopQ" placeholder="City, address or park" aria-label="Stop" autocomplete="off"><button>Add stop</button></form>
-    <ol id="stops"></ol>
-    <div class="row"><button id="go" class="primary" disabled>Find counties</button><button id="clear" hidden>Clear route</button></div>
+    <form id="addForm">
+      <textarea id="addText" rows="3" aria-label="Counties or a place" placeholder="Paste a plan: Sunday, Dec 27 TX:Robertson, Milam, Bell&#10;or type a place: Hearne, TX"></textarea>
+      <div class="row"><label class="inline">Add as <select id="addAs"><option value="start">Start</option><option value="county">County</option><option value="stop">Stop</option><option value="end">End</option></select></label><button>Add</button></div>
+    </form>
+    <p class="hint">Or click the map. Each line of a pasted plan becomes its own day.</p>
+    <label class="snap"><input type="checkbox" id="snap"> Snap points to the nearest road on a county line</label>
     <p id="routeMsg" role="status"></p>
-    <ol id="routeList"></ol>
-    <p class="hint">Stops are sent to OpenStreetMap's place search and the public OSRM route server. Your log is not.</p>
+    <div id="days"></div>
+    <button id="addDay">Add another day</button>
+    <p class="hint fine">County lines come from the Census Bureau. They can sit slightly off the lines OpenStreetMap draws and the signs at the roadside, so check your position before you count a line. Place names go to OpenStreetMap's search, and route points go to the public OSRM server and the Census Bureau. Your log is not sent.</p>
   </section>
 
   <section id="check" role="tabpanel" aria-labelledby="t-check" hidden></section>
 
   <footer>
     <label><input type="checkbox" id="streets" checked> Show streets</label>
-    <span>County lines: US Census Bureau, 2017</span>
+    <span>County lines: US Census Bureau</span>
   </footer>
 </aside>
 <main id="map" aria-label="Map of counties"></main>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
-<script src="core.js"></script>
-<script src="app.js"></script>
+<script src="core.js?v=2"></script>
+<script src="planner.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

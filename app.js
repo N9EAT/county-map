@@ -29,7 +29,7 @@ jump.addTo(map);
 let feats = [], states = null;
 try {
   const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u + " (" + r.status + ")"); return r.json(); };
-  const [topo, ak] = await Promise.all([get("data/counties.json"), get("data/alaska-jd.geojson")]);
+  const [topo, ak] = await Promise.all([get("data/counties.json?v=2"), get("data/alaska-jd.geojson")]);
   feats = topojson.feature(topo, topo.objects.counties).features
     .map(f => ({ id: f.id, s: f.properties.s, n: f.properties.n, ic: f.properties.ic, geometry: C.wrapWest(f.geometry) }));
   feats.push(...alaskaFeatures(ak));
@@ -69,26 +69,65 @@ let col;
 const readColours = () => { const s = getComputedStyle(document.documentElement); col = {}; for (const k of ["conf", "work", "route", "muted", "ink"]) col[k] = s.getPropertyValue("--" + k).trim(); };
 readColours();
 
-let qsos = [], loaded = false, worked = new Map(), cities = new Map(), route = null, tab = "states", openState = "";
-const layerOf = new Map();
+let qsos = [], loaded = false, worked = new Map(), cities = new Map(), planner = null, tab = "states", openState = "";
+const layerOf = new Map(), CLOSE = 10;
 function styleOf(f) {
-  const w = worked.get(f.id), onRoute = route && route.ids.has(f.id);
-  const s = { color: col.muted, weight: 0.6, opacity: 0.7, fillColor: col.muted, fillOpacity: 0.03, dashArray: null };
+  const w = worked.get(f.id), close = map.getZoom() >= CLOSE, mark = planner && planner.mark(f);
+  const s = { color: col.muted, weight: close ? 1.6 : 0.6, opacity: close ? 0.95 : 0.7, fillColor: col.muted, fillOpacity: 0.03, dashArray: null };
   if (f.ic) { s.fillOpacity = cities.has(f.id) ? 0.45 : 0.15; s.dashArray = "2 2"; }
-  else if (w) { s.fillColor = w.conf ? col.conf : col.work; s.fillOpacity = 0.55; }
-  if (onRoute && !w && !f.ic) { s.color = col.route; s.weight = 2.5; s.opacity = 1; s.fillColor = col.route; s.fillOpacity = 0.15; }
+  else if (w) { s.fillColor = w.conf ? col.conf : col.work; s.fillOpacity = close ? 0.3 : 0.55; }
+  if (mark) {
+    s.color = mark; s.weight = 2.5; s.opacity = 1; s.dashArray = null;
+    if (!w && !f.ic) { s.fillColor = mark; s.fillOpacity = 0.14; }
+  }
   return s;
 }
+const ringsOf = f => f.polys.map(p => p.map(r => r.map(c => [c[1], c[0]])));
 for (const f of feats) {
-  const l = L.geoJSON({ type: "Feature", geometry: f.geometry }, { style: () => styleOf(f), smoothFactor: 0.6 }).addTo(map);
+  const l = L.polygon(ringsOf(f), { ...styleOf(f), smoothFactor: 0.6 }).addTo(map);
   l.bindTooltip(label(f), { sticky: true });
   l.on("click", e => { if (tab !== "route") L.popup().setLatLng(e.latlng).setContent(popup(f)).openOn(map); });
   layerOf.set(f.id, l);
 }
 const stateLayer = L.geoJSON(C_mesh(states), { interactive: false, style: () => ({ color: col.ink, weight: 1.3, opacity: 0.6 }) }).addTo(map);
 function C_mesh(m) { return { type: "MultiLineString", coordinates: m.coordinates.map(l => l.map(([x, y]) => [x > 0 ? x - 360 : x, y])) }; }
-const restyle = () => { for (const f of feats) layerOf.get(f.id).setStyle(styleOf(f)); if (route) for (const f of route.need) layerOf.get(f.id).bringToFront(); };
-matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { readColours(); restyle(); stateLayer.resetStyle(); if (route) route.line.setStyle({ color: col.route }); });
+const restyle = () => { for (const f of feats) layerOf.get(f.id).setStyle(styleOf(f)); for (const f of feats) if (planner && planner.mark(f)) layerOf.get(f.id).bringToFront(); };
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { readColours(); restyle(); stateLayer.resetStyle(); });
+
+/* ---------- Full-detail county lines, fetched from the Census Bureau when needed ---------- */
+const TIGER = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/82/query";
+const pending = new Map();
+async function needDetail(list) {
+  const want = list.filter(f => !f.jd && !f.fine && !pending.has(f.id)), jobs = [];
+  for (let i = 0; i < want.length; i += 20) {
+    const part = want.slice(i, i + 20);
+    const job = (async () => {
+      const r = await fetch(TIGER, { method: "POST", signal: AbortSignal.timeout(45000), body: new URLSearchParams({
+        where: "GEOID IN (" + part.map(f => "'" + f.id + "'").join(",") + ")", outFields: "GEOID", outSR: "4326",
+        geometryPrecision: "6", maxAllowableOffset: "0.00003", returnGeometry: "true", f: "geojson" }) });
+      const j = await r.json();
+      if (!j.features) throw new Error("Census county lines did not load");
+      for (const g of j.features) {
+        const f = part.find(x => x.id === g.properties.GEOID); if (!f || !g.geometry) continue;
+        f.polys = C.polysOf(C.wrapWest(g.geometry)); f.bbox = C.bboxOf(f.polys); f.fine = true;
+        layerOf.get(f.id).setLatLngs(ringsOf(f));
+      }
+    })();
+    for (const f of part) pending.set(f.id, job);
+    job.catch(() => {}).then(() => { for (const f of part) pending.delete(f.id); });
+    jobs.push(job);
+  }
+  await Promise.all([...jobs, ...new Set(list.map(f => pending.get(f.id)).filter(Boolean))]);
+}
+let wasClose = false;
+function viewChanged() {
+  const close = map.getZoom() >= CLOSE;
+  if (close !== wasClose) { wasClose = close; restyle(); if (close) stateLayer.remove(); else stateLayer.addTo(map); }
+  if (!close) return;
+  const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+  needDetail(feats.filter(f => f.bbox[0] < e && f.bbox[2] > w && f.bbox[1] < n && f.bbox[3] > s)).catch(err => console.warn(err));
+}
+let viewTimer; map.on("moveend zoomend", () => { clearTimeout(viewTimer); viewTimer = setTimeout(viewChanged, 250); });
 
 const date = d => /^\d{8}$/.test(d || "") ? d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6) : "";
 function popup(f) {
@@ -153,7 +192,7 @@ function tally() {
   $("barConf").style.width = 100 * conf / TOTAL + "%"; $("barWork").style.width = 100 * (worked.size - conf) / TOTAL + "%";
   $("checkN").textContent = bad.size + cities.size || "";
   map.closePopup();
-  renderStates(); renderCheck(); if (route) finishRoute(); restyle();
+  renderStates(); renderCheck(); planner.refresh(); restyle();
 }
 for (const id of ["fBand", "fMode", "fSat"]) $(id).onchange = tally;
 $("file").onchange = e => { openFiles(e.target.files).then(() => { e.target.value = ""; }); };
@@ -215,76 +254,11 @@ document.querySelector("nav").onclick = e => {
   map.closePopup();
 };
 
-/* ---------- Route ---------- */
-let stops = [], busy = false;
-const say = m => { $("routeMsg").textContent = m || ""; };
-function addStop(lat, lng, name) {
-  const mk = L.marker([lat, lng], { draggable: true, keyboard: false }).addTo(map);
-  const s = { mk, name };
-  mk.on("dragend", () => { s.name = nameAt(mk.getLatLng()); dropRoute(); renderStops(); });
-  stops.push(s); dropRoute(); renderStops();
-}
-function nameAt(p) {
-  const f = feats.find(f => p.lng >= f.bbox[0] && p.lng <= f.bbox[2] && p.lat >= f.bbox[1] && p.lat <= f.bbox[3] && C.inPolys(f.polys, p.lng, p.lat));
-  return f ? "Point in " + label(f) : "Point " + p.lat.toFixed(3) + ", " + p.lng.toFixed(3);
-}
-function renderStops() {
-  stops.forEach((s, i) => s.mk.setIcon(L.divIcon({ className: "pin", html: String(i + 1), iconSize: [24, 24] })));
-  $("stops").innerHTML = stops.map((s, i) => `<li>${esc(s.name)}<button data-i="${i}" aria-label="Remove stop ${i + 1}">&times;</button></li>`).join("");
-  $("go").disabled = busy || stops.length < 2; $("clear").hidden = !stops.length;
-}
-function dropRoute() { if (route) { route.line.remove(); route = null; restyle(); } $("routeList").innerHTML = ""; say(""); }
-$("stops").onclick = e => { const b = e.target.closest("button"); if (!b) return; stops.splice(+b.dataset.i, 1)[0].mk.remove(); dropRoute(); renderStops(); };
-$("clear").onclick = () => { for (const s of stops) s.mk.remove(); stops = []; dropRoute(); renderStops(); };
-map.on("click", e => { if (tab === "route" && !busy) { const p = e.latlng; addStop(p.lat, p.lng, nameAt(p)); } });
+/* ---------- Trip planner (planner.js) ---------- */
+planner = window.Planner({
+  map, feats, match, label, esc, num, plural, needDetail, restyle,
+  isWorked: f => worked.get(f.id), isLoaded: () => loaded, tabOpen: () => tab === "route"
+});
 
-let lastSearch = 0;
-$("stopForm").onsubmit = async e => {
-  e.preventDefault();
-  const q = $("stopQ").value.trim(); if (!q || busy) return;
-  if (Date.now() - lastSearch < 1100) await new Promise(r => setTimeout(r, 1100)); // place search allows 1 request a second
-  if (busy) return;
-  lastSearch = Date.now(); busy = true; renderStops(); say("Looking up " + q + "…");
-  try {
-    const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=" + encodeURIComponent(q));
-    if (!r.ok) throw new Error(r.status);
-    const [hit] = await r.json();
-    if (!hit) say("No match for \"" + q + "\". Try adding the state, or click the map.");
-    else {
-      const p = L.latLng(+hit.lat, +hit.lon);
-      addStop(p.lat, p.lng, hit.display_name.split(", ").slice(0, 3).join(", "));
-      $("stopQ").value = ""; if (!map.getBounds().contains(p)) map.panTo(p);
-    }
-  } catch (err) { say("Place search is not answering. Click the map to add the stop instead."); }
-  busy = false; renderStops();
-};
-$("go").onclick = async () => {
-  if (busy) return;
-  dropRoute(); busy = true; renderStops(); say("Finding the route…");
-  try {
-    const pts = stops.map(s => { const p = s.mk.getLatLng().wrap(); return p.lng.toFixed(5) + "," + p.lat.toFixed(5); }).join(";");
-    const r = await fetch("https://router.project-osrm.org/route/v1/driving/" + pts + "?overview=full&geometries=geojson");
-    const j = await r.json().catch(() => ({}));
-    if (j.code === "NoRoute" || j.code === "NoSegment") say("No driving route connects those stops.");
-    else if (j.code !== "Ok") throw new Error(j.code || r.status);
-    else {
-      const R = j.routes[0], line = R.geometry.coordinates.map(([x, y]) => [x > 0 ? x - 360 : x, y]);
-      route = { line: L.geoJSON({ type: "LineString", coordinates: line }, { renderer: L.svg(), interactive: false, style: { color: col.route, weight: 4, opacity: 0.9 } }).addTo(map), along: C.countiesAlong(line, feats), miles: R.distance / 1609.344, hours: R.duration / 3600 };
-      finishRoute(); restyle(); map.fitBounds(route.line.getBounds(), { padding: [30, 30] });
-    }
-  } catch (err) { console.error(err); say("The free route server is not answering. Wait a minute and try again."); }
-  busy = false; renderStops();
-};
-function finishRoute() {
-  const real = route.along.filter(a => !a.f.ic);
-  route.ids = new Set(real.map(a => a.f.id));
-  route.need = real.map(a => a.f).filter(f => !worked.has(f.id));
-  const h = Math.floor(route.hours), m = Math.round((route.hours - h) * 60);
-  say(`${num(Math.round(route.miles))} miles, about ${h} h ${m} min. ${plural(real.length, "county", "counties")}` + (loaded ? `, ${num(route.need.length)} needed.` : ". Open a log to see which you need."));
-  $("routeList").innerHTML = route.along.map(({ f, mi }) => {
-    const w = worked.get(f.id), needed = loaded && !w && !f.ic;
-    return `<li><i class="k ${w ? (w.conf ? "conf" : "work") : ""}"></i><span class="${needed ? "needed" : ""}">${esc(label(f))}${needed ? " (needed)" : f.ic ? " (independent city)" : ""}</span><span class="mi">${mi < 1 ? "under 1" : num(Math.round(mi))} mi</span></li>`;
-  }).join("");
-}
-renderStates(); renderCheck(); renderStops();
+renderStates(); renderCheck(); restyle();
 })();

@@ -16,8 +16,17 @@ The log is read in your browser and is never uploaded.
 
 `data/alaska-jd.geojson` holds the four districts, drawn by N9EAT, with all of the Bethel Census Area in the Fourth District. To use another boundary, replace that file with GeoJSON in longitude/latitude (WGS 84). Each feature needs a property that names its district, such as `First Judicial District`.
 
+## Trip planner
+
+- Paste a plan such as `Sunday, Dec 27 TX:Robertson, Milam, Bell`. Each line becomes a day. Several states work too: `TX:Bell; OK:Love`.
+- Each day can have a start, stops, counties and an end. All but one of them are optional. A new day starts where the last one ended.
+- For neighbouring counties the planner looks up the roads that meet each shared line and picks the crossings with the shortest drive, in the order you listed.
+- "Snap points" moves a start, stop or end to the nearest road on a county line.
+- Plans are saved in your browser on that device only.
+
 ## Services and data
 
-- County lines: US Census Bureau 2017 cartographic boundaries, through [us-atlas](https://github.com/topojson/us-atlas). The 2017 set still has Connecticut's eight counties.
+- Base county lines: US Census Bureau 2017 cartographic boundaries, 1:500,000, simplified. The 2017 set still has Connecticut's eight counties.
+- Full-detail county lines (2020) and roads: Census TIGERweb, fetched when you zoom in or plot a route.
 - Streets: OpenStreetMap tiles. Place search: Nominatim. Routes: the public OSRM server. These are free shared services with usage limits and no guarantee, so they suit personal use.
-- County lines are simplified, so check the exact line locally when a route only clips a county.
+- County lines here, on OpenStreetMap and at the roadside can differ slightly. Check your position before you count a line.

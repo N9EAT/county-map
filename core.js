@@ -157,25 +157,176 @@ function miles(a, b) {
   const h = Math.sin(dy / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dx / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-// Walk the line in ~0.15 mile steps. Returns [{f, mi}] in the order first entered.
-function countiesAlong(line, feats) {
-  const seen = new Map();
-  let cur = null;
-  const find = (x, y) => {
-    const hit = f => x >= f.bbox[0] && x <= f.bbox[2] && y >= f.bbox[1] && y <= f.bbox[3] && inPolys(f.polys, x, y);
-    if (cur && hit(cur)) return cur;
-    return (cur = feats.find(hit) || null);
-  };
+const hits = (f, x, y) => x >= f.bbox[0] && x <= f.bbox[2] && y >= f.bbox[1] && y <= f.bbox[3] && inPolys(f.polys, x, y);
+const at = (feats, x, y) => feats.find(f => hits(f, x, y)) || null;
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+// True when the point is inside the county or within about r degrees of it.
+function near(f, x, y, r) {
+  if (x < f.bbox[0] - r || x > f.bbox[2] + r || y < f.bbox[1] - r || y > f.bbox[3] + r) return false;
+  if (inPolys(f.polys, x, y)) return true;
+  for (let k = 0; k < 8; k++) if (inPolys(f.polys, x + r * Math.cos(k * Math.PI / 4), y + r * Math.sin(k * Math.PI / 4))) return true;
+  return false;
+}
+// Counties along a route, in driving order: [{f, mi, from, at}] where from is the mile and at is the point of entry.
+function visits(line, feats, keep) {
+  const out = [];
+  let cur = null, mile = 0, prev = line[0];
+  const find = p => cur && hits(cur, p[0], p[1]) ? cur : at(feats, p[0], p[1]);
   for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1], b = line[i], d = miles(a, b), n = Math.max(1, Math.ceil(d / 0.15));
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, f = find(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
-      if (f) seen.set(f, (seen.get(f) || 0) + d / n);
+    const a = line[i - 1], b = line[i], d = miles(a, b), n = Math.max(1, Math.ceil(d / 0.1));
+    for (let k = 1; k <= n; k++) {
+      const p = lerp(a, b, k / n), f = find(p);
+      if (f && f !== cur) {
+        let lo = prev, hi = p;
+        if (cur) for (let q = 0; q < 12; q++) { const m = lerp(lo, hi, 0.5); if (hits(f, m[0], m[1])) hi = m; else lo = m; }
+        out.push({ f, mi: 0, from: mile, at: hi });
+        cur = f;
+      }
+      if (cur) out[out.length - 1].mi += d / n;
+      mile += d / n; prev = p;
     }
   }
-  return [...seen].map(([f, mi]) => ({ f, mi }));
+  // A road that runs along a line flips back and forth. Fold tiny side trips into the county around them.
+  for (let i = 1; i < out.length - 1; i++)
+    if (out[i].mi < 0.2 && out[i - 1].f === out[i + 1].f && !(keep && keep.has(out[i].f.id) && out.filter(v => v.f === out[i].f).length === 1)) {
+      out[i - 1].mi += out[i].mi + out[i + 1].mi; out.splice(i, 2); i = Math.max(0, i - 2);
+    }
+  return out;
 }
 
-const api = { parseAdif, STATES, JD_NAME, norm, alaskaDistrict, CITY_COUNTIES, makeMatcher, recCounties, modeGroup, isSat, isConf, wrapWest, polysOf, bboxOf, inPolys, miles, countiesAlong };
+/* ---------- County lines and the roads that meet them ---------- */
+// Boundary of county a as runs of points about 0.05 mile apart, kept where test(point) is true.
+function borderRuns(a, test) {
+  const runs = [];
+  for (const poly of a.polys) for (const ring of poly) {
+    let run = [], last = null;
+    const push = p => {
+      if (last && miles(last, p) < 0.05) return;
+      last = p;
+      if (test(p)) run.push(p); else { if (run.length > 1) runs.push(run); run = []; }
+    };
+    for (let i = 1; i < ring.length; i++) {
+      const d = miles(ring[i - 1], ring[i]), n = Math.max(1, Math.ceil(d / 0.1));
+      for (let k = 0; k < n; k++) push(lerp(ring[i - 1], ring[i], k / n));
+    }
+    if (run.length > 1) runs.push(run);
+  }
+  return runs;
+}
+const sharedBorder = (a, b) => borderRuns(a, p => near(b, p[0], p[1], 0.0008));
+
+// roads: [{name, rank, paths}]. Returns points where a road meets the border runs: [{p, name, rank}].
+function roadsAtLine(runs, roads, tol = 0.03) {
+  const cell = 0.01, grid = new Map(), key = (x, y) => Math.floor(x / cell) + "," + Math.floor(y / cell);
+  for (const run of runs) for (let i = 1; i < run.length; i++) {
+    const a = run[i - 1], b = run[i];
+    for (let x = Math.floor(Math.min(a[0], b[0]) / cell); x <= Math.floor(Math.max(a[0], b[0]) / cell); x++)
+      for (let y = Math.floor(Math.min(a[1], b[1]) / cell); y <= Math.floor(Math.max(a[1], b[1]) / cell); y++) {
+        const k = x + "," + y; if (!grid.has(k)) grid.set(k, []); grid.get(k).push([a, b]);
+      }
+  }
+  const out = [];
+  const add = (p, r) => { if (!out.some(o => miles(o.p, p) < (o.name === r.name ? 0.012 : 0.004))) out.push({ p, name: r.name, rank: r.rank }); };
+  const around = p => { const s = new Set(); for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) for (const g of grid.get(key(p[0] + dx * cell, p[1] + dy * cell)) || []) s.add(g); return s; };
+  for (const r of roads) for (const path of r.paths) {
+    let lastHit = null;
+    const hit = p => { if (lastHit && miles(lastHit, p) < 0.5) return; lastHit = p; add(p, r); };
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i], n = Math.max(1, Math.ceil(miles(a, b) / 0.5));
+      for (let k = 0; k < n; k++) {
+        const u = lerp(a, b, k / n), v = lerp(a, b, (k + 1) / n);
+        for (const [c, d] of around(u)) {
+          const D = (v[0] - u[0]) * (d[1] - c[1]) - (v[1] - u[1]) * (d[0] - c[0]); if (!D) continue;
+          const t = ((c[0] - u[0]) * (d[1] - c[1]) - (c[1] - u[1]) * (d[0] - c[0])) / D, w = ((c[0] - u[0]) * (v[1] - u[1]) - (c[1] - u[1]) * (v[0] - u[0])) / D;
+          if (t >= 0 && t <= 1 && w >= 0 && w <= 1) hit(lerp(u, v, t));
+        }
+      }
+    }
+    // Census roads are cut at the county line, so also accept a road that ends on it.
+    for (const p of [path[0], path[path.length - 1]]) if (!lastHit || miles(lastHit, p) >= 0.5) {
+      for (const [c, d] of around(p)) if (miles(nearestOn(p, c, d), p) < tol) { add(p, r); break; }
+    }
+  }
+  return out;
+}
+function nearestOn(p, a, b) {
+  const s = Math.cos(p[1] * Math.PI / 180), dx = (b[0] - a[0]) * s, dy = b[1] - a[1], L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * s * dx + (p[1] - a[1]) * dy) / L)) : 0;
+  return lerp(a, b, t);
+}
+
+/* ---------- Choosing where to cross ---------- */
+// layers: arrays of candidates; one is picked from each. cost(a, b) is hours. Returns {pick, score[layer][i]}.
+function bestPath(layers, cost) {
+  const pen = c => (c.rank || 0) * 0.05, F = [], B = [], from = [];
+  layers.forEach((L, i) => {
+    F[i] = []; from[i] = [];
+    L.forEach((c, j) => {
+      let best = i ? Infinity : 0, k0 = -1;
+      if (i) layers[i - 1].forEach((p, k) => { const v = F[i - 1][k] + cost(p, c); if (v < best) { best = v; k0 = k; } });
+      F[i][j] = best + pen(c); from[i][j] = k0;
+    });
+  });
+  for (let i = layers.length - 1; i >= 0; i--)
+    B[i] = layers[i].map(c => i === layers.length - 1 ? 0 : Math.min(...layers[i + 1].map((n, k) => B[i + 1][k] + pen(n) + cost(c, n))));
+  const end = F[F.length - 1]; let j = end.indexOf(Math.min(...end));
+  if (!isFinite(end[j])) return null;
+  const pick = [];
+  for (let i = layers.length - 1; i >= 0; i--) { pick[i] = layers[i][j]; j = from[i][j]; }
+  return { pick, score: F.map((r, i) => r.map((v, k) => v + B[i][k])) };
+}
+// Hours added when two line crossings in a row are so close that the county between them is barely entered.
+const clip = (a, b) => a.line && b.line ? Math.max(0, 4 - miles(a.p, b.p)) * 0.08 : 0;
+// Keep the k most promising candidates in each layer, spread out along the line.
+function shortlist(layers, k) {
+  const cost = (a, b) => miles(a.p, b.p) * 1.25 / 48 + clip(a, b), r = bestPath(layers, cost);
+  return layers.map((L, i) => {
+    const order = L.map((c, j) => [r.score[i][j], c]).sort((a, b) => a[0] - b[0]).map(x => x[1]), out = [];
+    for (const c of order) {
+      if (out.length >= k) break;
+      if (out.every(o => { const d = miles(o.p, c.p); return d > 0.4 || (o.name === c.name && d > 0.012 && d < 0.1); })) out.push(c);
+    }
+    return out;
+  });
+}
+
+/* ---------- "Sunday, Dec 27 TX:Robertson, Milam, Bell" ---------- */
+// Returns [{title, counties: [feature], bad: [text]}], one entry per line that names counties.
+function parsePlan(text, match) {
+  const days = []; let title = "", lastState = "";
+  const names = Object.entries(STATES).map(([k, v]) => v).join("|");
+  const re = new RegExp("(?:^|[^A-Za-z])((?:" + Object.keys(STATES).join("|") + ")|(?:" + names + "))\\s*:\\s*", "g");
+  const read = (st, list, day) => {
+    for (let t of list.split(/[,;\/|\u2022\u2192>]+|\s+-\s+/)) {
+      t = t.trim().replace(/\.$/, ""); if (!t) continue;
+      const f = match(st, t);
+      if (f) { day.counties.push(f); continue; }
+      const parts = t.split(/\s+and\s+|\s*&\s*|^and\s+/i).filter(Boolean).map(x => [x, match(st, x)]);
+      for (const [x, g] of parts) if (g) day.counties.push(g); else day.bad.push(x + ", " + st);
+    }
+  };
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    const marks = [...line.matchAll(re)];
+    if (!marks.length) {
+      const toks = line.split(",").map(x => x.trim()).filter(Boolean);
+      if (days.length && lastState && !title && toks.length && toks.every(x => match(lastState, x.replace(/^and\s+/i, "")))) read(lastState, line, days[days.length - 1]);
+      else title = line;
+      continue;
+    }
+    const start = marks[0].index + marks[0][0].search(/[A-Za-z]/);
+    const day = { title: (line.slice(0, start).replace(/[\s:,\-\u2013]+$/, "") || title).slice(0, 60), counties: [], bad: [] };
+    title = "";
+    marks.forEach((m, i) => {
+      const st = STATES[m[1]] ? m[1] : Object.keys(STATES).find(k => STATES[k] === m[1]);
+      lastState = st;
+      read(st, line.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index + 1 : undefined), day);
+    });
+    days.push(day);
+  }
+  return days;
+}
+
+const api = { parseAdif, STATES, JD_NAME, norm, alaskaDistrict, CITY_COUNTIES, makeMatcher, recCounties, modeGroup, isSat, isConf, wrapWest, polysOf, bboxOf, inPolys, miles, hits, at, near, visits, borderRuns, sharedBorder, roadsAtLine, nearestOn, bestPath, clip, shortlist, parsePlan };
 if (typeof module !== "undefined") module.exports = api; else root.Core = api;
 })(typeof self !== "undefined" ? self : this);

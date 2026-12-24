@@ -41,7 +41,7 @@ OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
 TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
-== us-atlas 3.0.1 (county boundaries, derived from US Census Bureau 2017 cartographic boundary files)
+== us-atlas 3.0.1 (county names and ids; boundaries are US Census Bureau 2017 1:500,000 cartographic files, public domain)
 Copyright 2013-2019 Michael Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose

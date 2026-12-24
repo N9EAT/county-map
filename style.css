@@ -55,16 +55,33 @@ nav button[aria-selected=true]{color:var(--ink);border-color:var(--ink);font-wei
 .st .bar{height:6px}
 .needlist{margin:0 0 8px;padding:6px 8px;background:var(--soft);border-radius:4px;font-size:14px}
 .hint{color:var(--muted);font-size:13px;margin:0 0 10px}
-#stopForm{display:flex;gap:6px}#stopForm input{flex:1;min-width:0}#stopForm button{white-space:nowrap}
-#stops{padding-left:22px;margin:10px 0}#stops li{padding:2px 0}
-#stops button{border:0;padding:0 6px;color:var(--muted)}
-.row{display:flex;gap:8px}
-#routeMsg{margin:12px 0 6px}
-#routeList{list-style:none;padding:0;margin:0 0 14px}
-#routeList li{display:flex;gap:8px;align-items:baseline;padding:4px 6px;border-top:1px solid var(--line)}
-#routeList li>span:nth-child(2){flex:1}
-#routeList .mi{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-#routeList .needed{font-weight:650}
+textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 9px;resize:vertical}
+textarea:focus-visible{outline:2px solid var(--conf);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0 8px}
+.inline{display:flex;gap:6px;align-items:center;flex:1;white-space:nowrap;color:var(--muted)}
+.snap{display:block;margin-bottom:8px}
+#routeMsg{margin:8px 0;min-height:1.4em}
+.day{border-top:1px solid var(--line);padding:4px 0 8px}
+.dayhead{display:grid;grid-template-columns:12px 1fr;gap:2px 8px;align-items:center;width:100%;border:0;text-align:left;padding:7px 4px}
+.dayhead i{width:12px;height:12px;border-radius:50%}
+.dayhead b{overflow-wrap:anywhere}
+.dayhead small{grid-column:2;color:var(--muted);font-size:13px}
+.day input.title{width:100%;margin-bottom:6px}
+.items{list-style:none;margin:0 0 4px;padding:0}
+.items li{display:flex;align-items:center;gap:2px;padding:1px 0 1px 4px}
+.items span{flex:1;overflow-wrap:anywhere}
+.items em{font-style:normal;color:var(--muted);display:inline-block;min-width:44px}
+.items button{border:0;padding:2px 8px;color:var(--muted)}
+.trip{list-style:none;margin:6px 0 0;padding:0}
+.trip li{display:flex;gap:8px;align-items:baseline;padding:4px}
+.trip .c{border-top:1px solid var(--line)}
+.trip .c span{flex:1}
+.trip .mi{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.trip .needed{font-weight:650}
+.trip .ln{padding:0 4px 3px 23px}
+.trip .ln button{border:0;padding:1px 0;font-size:13px;color:var(--muted);text-align:left;text-decoration:underline;text-underline-offset:2px}
+.warn{margin:6px 0;padding:6px 8px;border-left:3px solid var(--route);background:var(--soft);font-size:14px}
+.fine{margin-top:14px}
 #check h2{font-size:15px;margin:14px 0 4px}
 #check table{width:100%;border-collapse:collapse;font-size:14px}
 #check td{border-top:1px solid var(--line);padding:5px 6px 5px 0;vertical-align:top;overflow-wrap:anywhere}
@@ -76,7 +93,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;pa
 .leaflet-popup-content{font:14px/1.4 system-ui,"Segoe UI",Roboto,sans-serif}
 .leaflet-popup-content b{font-size:15px}
 .leaflet-popup-content ul{margin:6px 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
-.pin{width:24px!important;height:24px!important;border-radius:50%;background:var(--route);color:var(--bg);font:700 13px/24px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+.pin div{width:24px;height:24px;color:#fff;font:700 13px/24px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg)}
 @media (max-width:760px){
   body{display:flex;flex-direction:column;height:auto}
   #map{order:-1;height:46vh;flex:none;position:sticky;top:0;z-index:3}
