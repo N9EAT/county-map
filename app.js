@@ -190,12 +190,19 @@ async function openFiles(files) {
   } catch (e) { showError("Could not read that file: " + e.message); $("fileMsg").textContent = logName; return; }
   const problems = [];
   if (unread.length) problems.push("Nothing readable in " + unread.join(", ") + ". Use an ADIF log (.adi) or a RoadRunner needed-counties file (.txt).");
-  for (const l of added) {
+  // With several copies of one award, keep the newest.
+  const newest = new Map();
+  for (const l of added) { const k = l.call + "|" + l.award, o = newest.get(k); if (!o || l.date >= o.date) newest.set(k, l); }
+  const fresh = [...newest.values()], firstWork = !lists.some(l => l.on && l.kind === "work");
+  const works = fresh.filter(l => l.kind === "work"), main = works.find(l => /^USA\s*-\s*CA$/i.test(l.award)) || works[0];
+  for (const l of fresh) {
     if (!l.ids.length) problems.push("The " + l.award + " file has no counties in it.");
+    // Opening many awards at once ticks only the main one, or nearly every county would show as needed.
+    l.on = l.kind === "xmit" || works.length === 1 || (firstWork && l === main);
     const old = lists.findIndex(x => x.award === l.award && x.call === l.call);
-    l.on = true;
     if (old >= 0) { l.kind = lists[old].kind; l.on = lists[old].on; lists[old] = l; } else lists.push(l);
   }
+  lists.sort((x, y) => (x.kind < y.kind ? 1 : x.kind > y.kind ? -1 : 0) || /^USA/i.test(y.award) - /^USA/i.test(x.award) || x.award.localeCompare(y.award, "en", { numeric: true }));
   showError(problems.join(" "));
   $("fileMsg").textContent = logName;
   if (added.length) { view = "need"; saveLists(); listsChanged(); }
